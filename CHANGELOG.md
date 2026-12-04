@@ -51,6 +51,8 @@ version as either one.
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-04
+
 ### Fixed
 
 - **C++: a structure's fields are read in the order they were written, under MSVC too.** Its
