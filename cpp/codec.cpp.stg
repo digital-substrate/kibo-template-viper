@@ -83,14 +83,19 @@ void write(Viper::StaticWriter::Writer & w, <s.name> const & value) {
 }
 
 <plain_read_head(s)>
-    return {<s.fields:field_read();separator=",\n            ">};
+<s.fields:field_read();separator="\n">
+<if(s.fields)>
+
+<endif>    return {<s.fields:field_value();separator=", ">};
 }
 
 >>
 
 field_write(f) ::= <<    write(w, value.<f.name>);>>
 
-field_read(f) ::= <%read(r, Viper::StaticType::tag\<<f.typeInNamespace>>{})%>
+field_read(f) ::= <%    auto <f.name>_{read(r, Viper::StaticType::tag\<<f.typeInNamespace>>{})};%>
+
+field_value(f) ::= <%<if(f.isMovable)>std::move(<f.name>_)<else><f.name>_<endif>%>
 
 plain_read_head(e) ::= <%<e.name> read(Viper::StaticReader::Reader & r, Viper::StaticType::tag\<<e.name>>) {%>
 
