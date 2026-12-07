@@ -51,6 +51,12 @@ version as either one.
 
 ## [Unreleased]
 
+### Fixed
+
+- **C++: a structure's `read` indents the reads of its fields.** 2.1.2 wrote them at the start
+  of the line, inside the function's body. Layout only: `codec.cpp` reads the same fields in the
+  same order.
+
 ## [2.1.2] - 2026-12-04
 
 ### Fixed
