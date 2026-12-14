@@ -11,6 +11,9 @@ V = typing.TypeVar("V", bound=dsviper.Value, covariant=True)
 _P = typing.TypeVar("_P", bound="Proxy[typing.Any]")
 T = typing.TypeVar("T")
 
+# What Viper gives and takes as a Python native: nothing to wrap, nothing to unwrap.
+_NATIVE: frozenset[type] = frozenset({bool, int, float, str, bytes, type(None)})
+
 
 def _adopt(cls: type[T], value: typing.Any) -> T:
     adopted = object.__new__(cls)
@@ -100,6 +103,8 @@ def register(classes: dict[dsviper.ValueUUId, type]) -> None:
 
 
 def wrap(value: typing.Any) -> typing.Any:
+    if type(value) in _NATIVE:
+        return value
     code = getattr(value, "type_code", None)
     if code is None:
         return value
@@ -157,6 +162,8 @@ def is_known(value: typing.Any) -> bool:
 
 
 def unwrap(value: typing.Any) -> typing.Any:
+    if type(value) in _NATIVE:
+        return value
     if hasattr(value, "_unwrap"):
         return value._unwrap()
     if _holds_generated(value):

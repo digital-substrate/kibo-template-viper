@@ -51,6 +51,26 @@ version as either one.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Python: a constructor given a native value builds it at dsviper's own speed.** A
+  structure or container built from a list, a tuple or a dict looked at every element in
+  Python, against abstract classes, before handing the value to dsviper: a vector of millions
+  of floats took five times as long to build as `dsviper.ValueVector` itself. The value now
+  goes to dsviper as it is, and is unwrapped and given again only if dsviper refuses it, as it
+  refuses a generated object it cannot read. Where dsviper would read such an object through
+  its Python protocol and build another value - a type holding a variant or an xarray - or
+  could spend a generator held in the value - a set below the top - the value is unwrapped
+  first, as before. What a constructor builds, and the error a wrong value raises, do not
+  change.
+- **Python: reading and writing elements costs what it cost in 1.2.** Each element read from
+  a container went through a generic `wrap()`, which looked up the class of a structure at
+  every element, and each one written through a generic `unwrap()`. A declared container now
+  decides once, from its element type, how an element is handed back: as Viper gives it, or
+  in its structure's class; and a native scalar skips both lookups. Iterating a vector of
+  numbers or of structures, `v[i]`, `append` and map access, which took up to three times as
+  long as with the 1.2 templates, now take about as long or less.
+
 ## [2.1.4] - 2026-12-14
 
 ### Fixed
