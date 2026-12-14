@@ -51,6 +51,13 @@ version as either one.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Python, TypeScript: the runtime copied into a generated package names the release that
+  copied it.** Its header still said 2.1.1 in 2.1.2 and 2.1.3, while the banner of every file
+  generated beside it said the release. `tools/bump_version.py` now moves the runtime's
+  stamp with the banners, and `--check` fails when the two disagree.
+
 ## [2.1.3] - 2026-12-14
 
 ### Fixed

@@ -4,10 +4,11 @@ the tree agrees with itself.
 
 The stamp is a generated SDK's only record of which template snapshot produced
 it. Each target writes it once, in its `banner.stg`, which every template it
-renders imports and calls. When a template renders without a banner, or two
-banners disagree, a consumer holding generated code has no way to answer "is my
-SDK affected by this fix, do I need to regenerate?" -- so both are failures
-here, not warnings.
+renders imports and calls; the runtime a target copies verbatim into every
+generated package states it in each file's header. When a template renders
+without a banner, a runtime file carries no stamp, or two stamps disagree, a
+consumer holding generated code has no way to answer "is my SDK affected by
+this fix, do I need to regenerate?" -- so all are failures here, not warnings.
 
     python tools/bump_version.py --check
     python tools/bump_version.py 1.2.3
@@ -24,6 +25,13 @@ from pathlib import Path
 TARGETS = ("cpp", "python", "typescript")
 
 STAMP = re.compile(r"(Templates: kibo-template-viper )(\d+\.\d+\.\d+)( \(MIT\))")
+
+# A target's runtime is copied verbatim into every generated package, not rendered, so
+# it carries the stamp in its own header instead of calling the banner. It moves with
+# the banners: a runtime left behind names a snapshot that did not produce it.
+RUNTIME_DIR = "runtime"
+RUNTIME_STAMP = re.compile(
+    r"(The runtime of the kibo-template-viper )(\d+\.\d+\.\d+)( \w+ templates \(MIT\))")
 
 # The Template Model revision this pack is written against — the accessors it reads
 # from the generator. It is a declared dependency, not this repository's version: a
@@ -73,12 +81,24 @@ def templates(root):
     return found
 
 
+def runtime_files(root):
+    found = []
+    for target in TARGETS:
+        directory = root / target / RUNTIME_DIR
+        if directory.is_dir():
+            found.extend(sorted(p for p in directory.iterdir()
+                                if p.is_file() and p.suffix in (".py", ".ts")))
+    return found
+
+
 def survey(root):
     """Return (stamped, versions, unstamped, runtimes, models) across the tree.
 
-    `stamped` are the banners, which carry the stamp; `unstamped` are the templates that
-    render without calling one, and the targets that have no banner."""
-    stamped, versions, unstamped = [], set(), []
+    `stamped` are the banners and the runtime files, which carry the stamp; `unstamped`
+    are the templates that render without calling a banner, the runtime files without a
+    stamp, and the targets that have no banner. `versions` maps each stamped version to
+    the files that carry it."""
+    stamped, versions, unstamped = [], {}, []
     runtimes = {target: set() for target in TARGETS}
     models = set()
     for target in TARGETS:
@@ -95,13 +115,23 @@ def survey(root):
         match = STAMP.search(text)
         if match:
             stamped.append(path)
-            versions.update(m.group(2) for m in STAMP.finditer(text))
+            for m in STAMP.finditer(text):
+                versions.setdefault(m.group(2), []).append(rel)
         else:
             unstamped.append(rel)
 
         target = rel.split("/", 1)[0]
         runtimes[target].update(m.group(1) for m in RUNTIME[target].finditer(text))
         models.update(m.group(1) for m in MODEL.finditer(text))
+    for path in runtime_files(root):
+        rel = path.relative_to(root).as_posix()
+        found = [m.group(2) for m in RUNTIME_STAMP.finditer(read(path))]
+        if found:
+            stamped.append(path)
+            for version in found:
+                versions.setdefault(version, []).append(rel)
+        else:
+            unstamped.append(rel)
     return stamped, versions, unstamped, runtimes, models
 
 
@@ -116,12 +146,15 @@ def check(root, total, stamped, versions, unstamped, runtimes, models):
         print("error: template(s) rendering without the version stamp:", file=sys.stderr)
         for rel in unstamped:
             print("  " + rel, file=sys.stderr)
-        print("Call the target's banner, or exempt the file in EXEMPT with a reason.", file=sys.stderr)
+        print("Call the target's banner, or exempt the file in EXEMPT with a reason; a runtime"
+              " file states the stamp in its header.", file=sys.stderr)
         failed = True
 
     if len(versions) > 1:
-        print("error: templates disagree on the version: "
-              + ", ".join(sorted(versions)), file=sys.stderr)
+        print("error: templates disagree on the version:", file=sys.stderr)
+        for version in sorted(versions):
+            print("  {}: {}".format(version, ", ".join(sorted(set(versions[version])))),
+                  file=sys.stderr)
         failed = True
 
     if len(models) > 1:
@@ -172,8 +205,10 @@ def main():
     current = next(iter(versions))
 
     if args.check:
-        print("{} ({} banners, {} templates calling them, {} exempt)"
-              .format(current, len(stamped), len(total) - len(stamped) - len(EXEMPT), len(EXEMPT)))
+        banners = sum(1 for p in stamped if p.name == BANNER)
+        print("{} ({} banners, {} templates calling them, {} exempt, {} runtime files)"
+              .format(current, banners, len(total) - banners - len(EXEMPT), len(EXEMPT),
+                      len(stamped) - banners))
         changelog_warning(root, current)
         return 0
 
@@ -185,16 +220,17 @@ def main():
         return 0
 
     for path in stamped:
-        write(path, STAMP.sub(r"\g<1>" + args.version + r"\g<3>", read(path)))
+        pattern = STAMP if path.name == BANNER else RUNTIME_STAMP
+        write(path, pattern.sub(r"\g<1>" + args.version + r"\g<3>", read(path)))
 
     after_stamped, after_versions, _, _, _ = survey(root)
-    if after_versions != {args.version} or len(after_stamped) != len(stamped):
+    if set(after_versions) != {args.version} or len(after_stamped) != len(stamped):
         print("error: rewrite did not converge (found {}, {} of {} stamped)"
               .format(", ".join(sorted(after_versions)), len(after_stamped), len(stamped)),
               file=sys.stderr)
         return 1
 
-    print("{} -> {} ({} banners)".format(current, args.version, len(after_stamped)))
+    print("{} -> {} ({} files)".format(current, args.version, len(after_stamped)))
     print("Remember the CHANGELOG heading.")
     return 0
 
