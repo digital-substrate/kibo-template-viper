@@ -623,7 +623,7 @@ def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStr
     if source is None:
         source = dsviper.ValueStructure(type_)
     elif isinstance(source, dict):
-        source = dsviper.ValueStructure(type_, _unwrap_deep(source))
+        source = _create(type_, source, lambda value: dsviper.ValueStructure(type_, value))
     elif isinstance(source, Proxy):
         raise TypeError(f"{source!r} is a generated value, not a source: copy() it, or pass a dict or a Viper value")
     elif not isinstance(source, dsviper.ValueStructure) or source.type() != type_:
@@ -632,6 +632,54 @@ def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStr
 
 
 _NATIVE: frozenset[type] = frozenset({bool, int, float, str, bytes, type(None)})
+
+_REREAD: frozenset[type] = _NATIVE | {list, tuple, dict, set, frozenset}
+
+_AS_GIVEN: dict[typing.Any, bool] = {}
+
+
+def _as_given(type_: typing.Any) -> bool:
+    """Whether dsviper can be given a native value of this type as it is. Not when the type holds
+    a variant or an xarray: dsviper would read a generated object found in the value through
+    its Python protocol, as a sequence, and build another value from it - a variant of another
+    alternative, an xarray with new positions. (An any refuses a generated object: the value is
+    then unwrapped and given again.) Nor when it holds a set below its
+    top: dsviper reads a set from any iterable, so a generator held there would be read by an
+    attempt dsviper then refuses, and given again empty."""
+    key = type_.runtime_id()
+    known = _AS_GIVEN.get(key)
+    if known is None:
+        known = _AS_GIVEN[key] = _read_as_given(type_, top=True)
+    return known
+
+
+def _read_as_given(type_: typing.Any, top: bool = False) -> bool:
+    code = type_.type_code()
+    if code in ("variant", "xarray") or (code == "set" and not top):
+        return False
+    if code == "structure":
+        return all(_read_as_given(field.type()) for field in type_.fields())
+    if code == "tuple":
+        return all(_read_as_given(element) for element in type_.types())
+    if code == "map":
+        return _read_as_given(type_.key_type()) and _read_as_given(type_.element_type())
+    if hasattr(type_, "element_type"):
+        return _read_as_given(type_.element_type())
+    return True
+
+
+def _create(type_: typing.Any, value: typing.Any, build: typing.Callable[[typing.Any], typing.Any]) -> typing.Any:
+    """The Viper value built from a native one. Where the type allows it, dsviper is given the
+    value as it is, at its own speed; refused - it holds a generated object, or is wrong - the
+    value is unwrapped and given again, which builds it or raises the error it raised before.
+    Only a value that can be read twice is given as it is: a generator, read by the refused
+    attempt, would be given again empty."""
+    if type(value) in _REREAD and _as_given(type_):
+        try:
+            return build(value)
+        except (dsviper.ViperError, TypeError):
+            pass
+    return build(_unwrap_deep(value))
 
 
 def _unwrap_deep(value: typing.Any) -> typing.Any:
@@ -674,8 +722,14 @@ class Declared:
         return _adopt(cls, value)
 
     def __init__(self, value: typing.Any = None) -> None:
-        value = _unwrap_deep(value)
         expected = type(self).type()
+        if hasattr(value, "_unwrap"):
+            value = value._unwrap()
+        elif not isinstance(value, dsviper.Value):
+            view = next(base for base in type(self).__mro__ if base in _CASTS)
+            built = _create(expected, value, lambda given: _CASTS[view](dsviper.Value.create(expected, given)))
+            View.__init__(typing.cast(View[typing.Any], self), built)
+            return
         if isinstance(value, dsviper.Value) and value.type() == expected:
             View.__init__(typing.cast(View[typing.Any], self), value)
             return

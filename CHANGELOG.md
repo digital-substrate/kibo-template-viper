@@ -53,13 +53,16 @@ version as either one.
 
 ### Fixed
 
-- **Python: a constructor given a large native value no longer walks it element by element.**
-  A structure or container built from a list, a tuple or a dict looked at every element in
-  Python, against abstract classes, before handing the value to dsviper: a vector of
-  millions of floats took several times as long to build as `dsviper.ValueVector` itself. A
-  list, tuple or dict whose elements are all native scalars (`bool`, `int`, `float`, `str`,
-  `bytes`, `None`) now goes to dsviper as it is; what holds a generated object is unwrapped as
-  before.
+- **Python: a constructor given a native value builds it at dsviper's own speed.** A
+  structure or container built from a list, a tuple or a dict looked at every element in
+  Python, against abstract classes, before handing the value to dsviper: a vector of millions
+  of floats took five times as long to build as `dsviper.ValueVector` itself. The value now
+  goes to dsviper as it is, and is unwrapped and given again only if dsviper refuses it, as it
+  refuses a generated object it cannot read. Where dsviper would read such an object through
+  its Python protocol and build another value - a type holding a variant or an xarray - or
+  could spend a generator held in the value - a set below the top - the value is unwrapped
+  first, as before. What a constructor builds, and the error a wrong value raises, do not
+  change.
 
 ## [2.1.4] - 2026-12-14
 
