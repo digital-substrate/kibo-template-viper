@@ -51,6 +51,8 @@ version as either one.
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-14
+
 ### Fixed
 
 - **C++: a structure's `read` indents the reads of its fields.** 2.1.2 wrote them at the start
