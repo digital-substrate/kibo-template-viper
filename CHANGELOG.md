@@ -63,6 +63,13 @@ version as either one.
   could spend a generator held in the value - a set below the top - the value is unwrapped
   first, as before. What a constructor builds, and the error a wrong value raises, do not
   change.
+- **Python: reading and writing elements costs what it cost in 1.2.** Each element read from
+  a container went through a generic `wrap()`, which looked up the class of a structure at
+  every element, and each one written through a generic `unwrap()`. A declared container now
+  decides once, from its element type, how an element is handed back: as Viper gives it, or
+  in its structure's class; and a native scalar skips both lookups. Iterating a vector of
+  numbers or of structures, `v[i]`, `append` and map access, which took up to three times as
+  long as with the 1.2 templates, now take about as long or less.
 
 ## [2.1.4] - 2026-12-14
 

@@ -8,7 +8,7 @@ import typing
 
 import dsviper
 
-from .proxy import _NATIVE, Proxy, _adopt, unwrap, wrap
+from .proxy import _NATIVE, Proxy, _adopt, _named, unwrap, wrap
 
 E = typing.TypeVar("E")
 K = typing.TypeVar("K")
@@ -620,7 +620,18 @@ def _holds(container: typing.Any, element: object) -> bool:
 
 def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStructure,
                     source: dsviper.Value | dict[str, typing.Any] | None, name: str) -> None:
-    if source is None:
+    if type(source) is dict:
+        given = _GIVEN.get(type(proxy))
+        if given is None:
+            given = _GIVEN[type(proxy)] = _as_given(type_)
+        built = None
+        if given:
+            try:
+                built = dsviper.ValueStructure(type_, source)
+            except (dsviper.ViperError, TypeError):
+                pass
+        source = built if built is not None else dsviper.ValueStructure(type_, _unwrap_deep(source))
+    elif source is None:
         source = dsviper.ValueStructure(type_)
     elif isinstance(source, dict):
         source = _create(type_, source, lambda value: dsviper.ValueStructure(type_, value))
@@ -634,6 +645,10 @@ def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStr
 _REREAD: frozenset[type] = _NATIVE | {list, tuple, dict, set, frozenset}
 
 _AS_GIVEN: dict[typing.Any, bool] = {}
+
+# The verdict of _as_given on a generated class's type, found by the class: cheaper than by the
+# type's runtime id, which a constructor would compute at each call.
+_GIVEN: dict[type, bool] = {}
 
 
 def _as_given(type_: typing.Any) -> bool:
@@ -745,6 +760,54 @@ class Declared:
 def declare(*classes: typing.Any) -> None:
     for cls in classes:
         _DECLARED[cls.type().representation()] = cls
+        _specialize(cls)
+
+
+# The codes of the values wrap() boxes; a value of another type is handed back as Viper gives it.
+_BOXED: frozenset[str] = frozenset({"struct", "enum", "key", "any", "map", "xarray", "optional",
+                                    "variant", "vector", "set", "vec", "tuple", "mat"})
+
+
+def _reader(type_: typing.Any) -> typing.Callable[[typing.Any], typing.Any] | None:
+    """How a value of this type read from a container is handed back, decided once from the
+    type rather than at each read: as Viper gives it (None), in its structure's class, or by
+    wrap(). A structure's class is found at the first read, its unit being imported by then."""
+    code = type_.type_code()
+    if code not in _BOXED:
+        return None
+    if code != "struct":
+        return wrap
+    found: list[typing.Any] = []
+
+    def structure(value: typing.Any) -> typing.Any:
+        if not found:
+            found.append(_named(type_))
+        return _adopt(found[0], value)
+    return structure
+
+
+def _specialize(cls: typing.Any) -> None:
+    """Read the elements of a declared vector, set, vec or map the way their type decides."""
+    type_ = cls.type()
+    code = type_.type_code()
+    if code in ("vector", "set", "vec"):
+        read = _reader(type_.element_type())
+        if read is None:
+            cls.__iter__ = lambda self: iter(self._value)
+            cls.__getitem__ = lambda self, index: self._value[index]
+        else:
+            cls.__iter__ = lambda self: map(read, self._value)
+            cls.__getitem__ = lambda self, index: read(self._value[index])
+    elif code == "map":
+        read_key, read = _reader(type_.key_type()), _reader(type_.element_type())
+        if read_key is None:
+            cls.__iter__ = lambda self: iter(self._value)
+        else:
+            cls.__iter__ = lambda self: map(read_key, self._value)
+        if read is None:
+            cls.__getitem__ = lambda self, key: self._value.at(unwrap(key))
+        else:
+            cls.__getitem__ = lambda self, key: read(self._value.at(unwrap(key)))
 
 
 def declared(value: typing.Any) -> typing.Any:
