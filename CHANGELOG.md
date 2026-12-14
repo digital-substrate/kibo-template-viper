@@ -51,6 +51,16 @@ version as either one.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Python: a constructor given a large native value no longer walks it element by element.**
+  A structure or container built from a list, a tuple or a dict looked at every element in
+  Python, against abstract classes, before handing the value to dsviper: a vector of
+  millions of floats took several times as long to build as `dsviper.ValueVector` itself. A
+  list, tuple or dict whose elements are all native scalars (`bool`, `int`, `float`, `str`,
+  `bytes`, `None`) now goes to dsviper as it is; what holds a generated object is unwrapped as
+  before.
+
 ## [2.1.4] - 2026-12-14
 
 ### Fixed

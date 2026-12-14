@@ -631,7 +631,19 @@ def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStr
     Proxy.__init__(proxy, source)
 
 
+_NATIVE: frozenset[type] = frozenset({bool, int, float, str, bytes, type(None)})
+
+
 def _unwrap_deep(value: typing.Any) -> typing.Any:
+    kind = type(value)
+    if kind in _NATIVE:
+        return value
+    if kind is list or kind is tuple:
+        if _NATIVE.issuperset(map(type, value)):
+            return value
+    elif kind is dict:
+        if _NATIVE.issuperset(map(type, value)) and _NATIVE.issuperset(map(type, value.values())):
+            return value
     if hasattr(value, "_unwrap"):
         return value._unwrap()
     if isinstance(value, collections.abc.Mapping):
