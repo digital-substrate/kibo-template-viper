@@ -8,7 +8,7 @@ import typing
 
 import dsviper
 
-from .proxy import Proxy, _adopt, unwrap, wrap
+from .proxy import _NATIVE, Proxy, _adopt, unwrap, wrap
 
 E = typing.TypeVar("E")
 K = typing.TypeVar("K")
@@ -630,8 +630,6 @@ def _init_structure(proxy: Proxy[dsviper.ValueStructure], type_: dsviper.TypeStr
         raise TypeError(f"this value is not a {name}")
     Proxy.__init__(proxy, source)
 
-
-_NATIVE: frozenset[type] = frozenset({bool, int, float, str, bytes, type(None)})
 
 _REREAD: frozenset[type] = _NATIVE | {list, tuple, dict, set, frozenset}
 
