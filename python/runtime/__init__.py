@@ -1,4 +1,4 @@
-# The runtime of the kibo-template-viper 2.1.4 Python templates (MIT), copied into every
+# The runtime of the kibo-template-viper 2.1.5 Python templates (MIT), copied into every
 # generated package. Do not edit by hand.
 
 from .attachment import AttachmentBase

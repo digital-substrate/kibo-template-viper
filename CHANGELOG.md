@@ -51,6 +51,8 @@ version as either one.
 
 ## [Unreleased]
 
+## [2.1.5] - 2026-12-14
+
 ### Fixed
 
 - **Python: a constructor given a native value builds it at dsviper's own speed.** A
