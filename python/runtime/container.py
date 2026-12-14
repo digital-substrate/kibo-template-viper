@@ -655,7 +655,7 @@ def _read_as_given(type_: typing.Any, top: bool = False) -> bool:
     code = type_.type_code()
     if code in ("variant", "xarray") or (code == "set" and not top):
         return False
-    if code == "structure":
+    if code == "struct":
         return all(_read_as_given(field.type()) for field in type_.fields())
     if code == "tuple":
         return all(_read_as_given(element) for element in type_.types())
