@@ -51,6 +51,8 @@ version as either one.
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-14
+
 ### Fixed
 
 - **Python, TypeScript: the runtime copied into a generated package names the release that
